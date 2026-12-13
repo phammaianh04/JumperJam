@@ -1,0 +1,61 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0ac71d00cf2728c4ebecd930741da895, type: 3}
+  m_Name: Theme_bg1_ngay_dao_xanh
+  m_EditorClassIdentifier: Assembly-CSharp::BackgroundTheme
+  themeName: bg1_ngay_dao_xanh
+  sky: {fileID: -4699289448963465987, guid: 4130ce2410d515c43bec6ee7057f6322, type: 3}
+  skyParallax: 0.08
+  layers:
+  - name: layer04_nui_xa
+    sprite: {fileID: 8947961583734564551, guid: 7b44a6e024f78564d84a049415c2217a, type: 3}
+    parallax: 0.12
+    order: 4
+    swayPercent: 0.8
+    swayPeriod: 9
+  - name: layer08_nui_gan
+    sprite: {fileID: -8947902566042734974, guid: 16e17bf1f58244149b244d277e29a694, type: 3}
+    parallax: 0.17999999
+    order: 8
+    swayPercent: 0.8
+    swayPeriod: 9
+  - name: layer50_mat_dat
+    sprite: {fileID: 2978779455993100732, guid: 55c4290abd3b4f842995f6a20384d11c, type: 3}
+    parallax: 0.3
+    order: 50
+    swayPercent: 0.4
+    swayPeriod: 9
+  celestial: {fileID: 0}
+  celestialAnchor: {x: 0.72, y: 0.82}
+  celestialScale: 1
+  clouds:
+  - {fileID: 2900614698156060134, guid: ef31b3c5ffbb8304ba85dd8dc7b2e68d, type: 3}
+  - {fileID: 2406723831134214953, guid: 1ba2c731bdce04842aea0b84c2eb4807, type: 3}
+  - {fileID: 4537315642309122741, guid: 71ccd966512adf243ac5ba7202a1c5db, type: 3}
+  - {fileID: -2568458087539820653, guid: 0b203bd8385cd6f43af6951f10dbcfd5, type: 3}
+  - {fileID: -6216956815320003908, guid: 5eb1a1f74ab4afc4aa437d394a71cd0e, type: 3}
+  - {fileID: -6255156232321822357, guid: edba80f94207e9b4bb8adcaa59441b15, type: 3}
+  halfClouds: []
+  cloudCount: 7
+  cloudScale: {x: 0.5, y: 0.85}
+  cloudDrift: {x: 0.8, y: 2.5}
+  cloudsMoveRight: 1
+  cloudMaxWidth: 0.55
+  islands:
+  - {fileID: 7805257845491766523, guid: b19faa76981788c49a9b33705b5ba5df, type: 3}
+  - {fileID: -1539376994465307607, guid: 2537612ab8e21364d83910c734bb4238, type: 3}
+  - {fileID: -5583321545735827055, guid: f10a94d27ba53e342b621224b0c35dc3, type: 3}
+  islandCount: 4
+  islandScale: {x: 0.6, y: 0.85}
+  islandMaxHeight: 0.3
+  islandMaxWidth: 0.5
+  motionStrength: 1
