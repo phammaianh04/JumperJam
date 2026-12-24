@@ -14,28 +14,28 @@ using UnityEngine.InputSystem;
 /// </summary>
 public abstract class UIPanel : MonoBehaviour
 {
-    [SerializeField] protected Font font;
-    [SerializeField] private string openSfx = "pause";
-    [SerializeField] private string closeSfx = "resume";
+    [SerializeField] protected Font font;                 // font chữ dùng cho tiêu đề và nội dung bảng
+    [SerializeField] private string openSfx = "pause";    // tên âm thanh phát khi mở bảng
+    [SerializeField] private string closeSfx = "resume";  // tên âm thanh phát khi đóng bảng
 
-    protected RectTransform root, panel, body;
-    private CanvasGroup group;
-    private Coroutine anim;
-    private bool isOpen;
+    protected RectTransform root, panel, body;            // gốc toàn màn hình, khung bảng chính, vùng nội dung cho lớp con
+    private CanvasGroup canvasGroup;                      // điều khiển độ mờ (alpha) và bật/tắt chạm cho toàn bảng
+    private Coroutine animationCoroutine;                 // lưu coroutine hiệu ứng mở/đóng đang chạy (để dừng nếu gọi lại)
+    private bool isOpen;                                  // trạng thái bảng đang mở (true) hay đóng (false)
 
-    public bool IsOpen => isOpen;
-    public event Action Closed;
+    public bool IsOpen => isOpen;                         // cho bên ngoài đọc xem bảng có đang mở không
+    public event Action Closed;                           // [Observer] sự kiện bắn ra khi bảng vừa đóng
 
     // ----- Lớp con tùy chỉnh -----
     // Tiêu đề của panel, lớp con bắt buộc phải cung cấp.
-    protected abstract string Title { get; }
-    protected abstract void BuildBody(RectTransform body);
-    protected virtual Vector2 AnchorMin => new Vector2(0.05f, 0.25f);
-    protected virtual Vector2 AnchorMax => new Vector2(0.95f, 0.75f);
-    protected virtual void OnOpening() { }
-    protected virtual void OnClosed() { }
+    protected abstract string Title { get; }              // [Template Method] bắt buộc: lớp con trả về chữ tiêu đề
+    protected abstract void BuildBody(RectTransform body); // [Template Method] bắt buộc: lớp con tự dựng các nút/nội dung bên trong
+    protected virtual Vector2 AnchorMin => new Vector2(0.05f, 0.25f); // [Template Method] tùy chọn: góc neo dưới-trái của khung bảng
+    protected virtual Vector2 AnchorMax => new Vector2(0.95f, 0.75f); // [Template Method] tùy chọn: góc neo trên-phải của khung bảng
+    protected virtual void OnOpening() { }                // [Template Method] móc (hook): chạy ngay khi bảng chuẩn bị mở
+    protected virtual void OnClosed() { }                 // [Template Method] móc (hook): chạy ngay khi bảng vừa đóng
 
-    public void SetFont(Font f) { if (f != null) font = f; }
+    public void SetFont(Font customFont) { if (customFont != null) font = customFont; }
 
     // ====================== Mở / đóng ======================
     // Mở panel: dựng giao diện nếu chưa có rồi chạy hiệu ứng hiện ra.
@@ -51,8 +51,8 @@ public abstract class UIPanel : MonoBehaviour
         OnOpening();
 
         // Dừng hiệu ứng cũ (nếu còn chạy) rồi bắt đầu hiệu ứng mở
-        if (anim != null) StopCoroutine(anim);
-        anim = StartCoroutine(Animate(true));
+        if (animationCoroutine != null) StopCoroutine(animationCoroutine);
+        animationCoroutine = StartCoroutine(Animate(true));
     }
 
     // Đóng panel bằng hiệu ứng ẩn đi.
@@ -66,8 +66,8 @@ public abstract class UIPanel : MonoBehaviour
         Closed?.Invoke();
 
         // Dừng hiệu ứng cũ (nếu còn chạy) rồi bắt đầu hiệu ứng đóng
-        if (anim != null) StopCoroutine(anim);
-        anim = StartCoroutine(Animate(false));
+        if (animationCoroutine != null) StopCoroutine(animationCoroutine);
+        animationCoroutine = StartCoroutine(Animate(false));
     }
 
     // Unity gọi mỗi frame; kiểm tra phím/thao tác để cập nhật panel.
@@ -98,35 +98,35 @@ public abstract class UIPanel : MonoBehaviour
             root.SetAsLastSibling();
         }
         // Chỉ cho bấm/tương tác khi panel đang mở
-        group.blocksRaycasts = opening;
-        group.interactable = opening;
+        canvasGroup.blocksRaycasts = opening;
+        canvasGroup.interactable = opening;
 
         // Chuẩn bị giá trị đầu/cuối của alpha và scale (khi đóng thì bắt đầu từ giá trị hiện tại)
-        float dur = 0.18f, t = 0f;
-        float a0 = opening ? 0f : group.alpha, a1 = opening ? 1f : 0f;
-        float s0 = opening ? 0.88f : panel.localScale.x, s1 = opening ? 1f : 0.9f;
+        float duration = 0.18f, elapsed = 0f;
+        float startAlpha = opening ? 0f : canvasGroup.alpha, endAlpha = opening ? 1f : 0f;
+        float startScale = opening ? 0.88f : panel.localScale.x, endScale = opening ? 1f : 0.9f;
 
-        // Mỗi frame tăng t cho tới khi hết thời lượng hiệu ứng
-        while (t < dur)
+        // Mỗi frame tăng elapsed cho tới khi hết thời lượng hiệu ứng
+        while (elapsed < duration)
         {
             // Dùng unscaledDeltaTime để hiệu ứng vẫn chạy khi game đang pause (timeScale = 0)
-            t += Time.unscaledDeltaTime;
-            float k = Mathf.Clamp01(t / dur);
-            // Easing ease-out: 1-(1-k)^2 giúp lúc đầu nhanh, cuối chậm dần
-            k = 1f - (1f - k) * (1f - k);
-            // Lerp = nội suy từ giá trị đầu đến giá trị cuối theo tỉ lệ k (0..1)
-            group.alpha = Mathf.Lerp(a0, a1, k);
-            panel.localScale = Vector3.one * Mathf.Lerp(s0, s1, k);
+            elapsed += Time.unscaledDeltaTime;
+            float progress = Mathf.Clamp01(elapsed / duration);
+            // Easing ease-out: 1-(1-progress)^2 giúp lúc đầu nhanh, cuối chậm dần
+            progress = 1f - (1f - progress) * (1f - progress);
+            // Lerp = nội suy từ giá trị đầu đến giá trị cuối theo tỉ lệ progress (0..1)
+            canvasGroup.alpha = Mathf.Lerp(startAlpha, endAlpha, progress);
+            panel.localScale = Vector3.one * Mathf.Lerp(startScale, endScale, progress);
             // yield return null: tạm dừng coroutine, chạy tiếp ở frame kế tiếp
             yield return null;
         }
 
         // Hết hiệu ứng: đặt đúng giá trị cuối để không bị lệch số
-        group.alpha = a1;
-        panel.localScale = Vector3.one * s1;
+        canvasGroup.alpha = endAlpha;
+        panel.localScale = Vector3.one * endScale;
         // Nếu vừa đóng xong thì ẩn hẳn panel đi
         if (!opening) root.gameObject.SetActive(false);
-        anim = null;
+        animationCoroutine = null;
     }
 
     // ====================== Dựng khung ======================
@@ -144,17 +144,17 @@ public abstract class UIPanel : MonoBehaviour
         // Bước 2: tạo root phủ toàn màn hình, kèm CanvasGroup để điều khiển alpha/tương tác
         root = UIFactory.NewRT(GetType().Name + "_Root", canvas.transform);
         UIFactory.Stretch(root, Vector2.zero, Vector2.zero);
-        group = root.gameObject.AddComponent<CanvasGroup>();
+        canvasGroup = root.gameObject.AddComponent<CanvasGroup>();
 
         // Nền tối - bấm ra ngoài để đóng
         var overlay = UIFactory.NewRT("Overlay", root);
         UIFactory.Stretch(overlay, Vector2.zero, Vector2.zero);
-        var overlayImg = overlay.gameObject.AddComponent<Image>();
-        overlayImg.color = UIFactory.Overlay;
-        var overlayBtn = overlay.gameObject.AddComponent<Button>();
-        overlayBtn.transition = Selectable.Transition.None;
-        overlayBtn.targetGraphic = overlayImg;
-        overlayBtn.onClick.AddListener(Close);
+        var overlayImage = overlay.gameObject.AddComponent<Image>();
+        overlayImage.color = UIFactory.Overlay;
+        var overlayButton = overlay.gameObject.AddComponent<Button>();
+        overlayButton.transition = Selectable.Transition.None;
+        overlayButton.targetGraphic = overlayImage;
+        overlayButton.onClick.AddListener(Close);
 
         // Khung viền + khung trong
         panel = UIFactory.NewRT("Panel", root);
@@ -175,11 +175,11 @@ public abstract class UIPanel : MonoBehaviour
         UIFactory.AddText(header, Title, 54, FontStyle.Bold, UIFactory.Title, font);
 
         // Nút X
-        var close = UIFactory.MakeButton(inner, "CloseButton", "X", UIFactory.Red, font, 48, Close);
-        close.anchorMin = close.anchorMax = new Vector2(1, 1);
-        close.pivot = new Vector2(1, 1);
-        close.sizeDelta = new Vector2(88, 88);
-        close.anchoredPosition = new Vector2(-18, -18);
+        var closeButton = UIFactory.MakeButton(inner, "CloseButton", "X", UIFactory.Red, font, 48, Close);
+        closeButton.anchorMin = closeButton.anchorMax = new Vector2(1, 1);
+        closeButton.pivot = new Vector2(1, 1);
+        closeButton.sizeDelta = new Vector2(88, 88);
+        closeButton.anchoredPosition = new Vector2(-18, -18);
 
         // Vùng nội dung cho lớp con
         body = UIFactory.NewRT("Body", inner);
@@ -196,15 +196,15 @@ public abstract class UIPanel : MonoBehaviour
     private Canvas FindCanvas()
     {
         // Ưu tiên Canvas đang chứa panel này (nếu panel nằm dưới một Canvas)
-        var c = GetComponentInParent<Canvas>();
-        if (c != null) return c.rootCanvas;
+        var parentCanvas = GetComponentInParent<Canvas>();
+        if (parentCanvas != null) return parentCanvas.rootCanvas;
 
         // Bỏ qua canvas của SceneLoader (nằm trong DontDestroyOnLoad)
         var scene = SceneManager.GetActiveScene();
         // Duyệt các Canvas trong scene, lấy Canvas gốc thuộc scene hiện tại
-        foreach (var cv in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
+        foreach (var candidateCanvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
         {
-            if (cv.gameObject.scene == scene && cv.isRootCanvas) return cv;
+            if (candidateCanvas.gameObject.scene == scene && candidateCanvas.isRootCanvas) return candidateCanvas;
         }
         return null;
     }

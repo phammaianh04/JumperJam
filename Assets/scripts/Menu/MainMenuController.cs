@@ -19,15 +19,15 @@ public class MainMenuController : MonoBehaviour
     [SerializeField] private GameObject settingsButton;   // (tùy chọn) nút cài đặt
 
     [Header("Scene")]
-    [SerializeField] private string gameSceneName = "GameScene";
+    [SerializeField] private string gameSceneName = "GameScene"; // tên scene gameplay sẽ chuyển sang khi bấm chơi
 
     [Header("Font hỗ trợ tiếng Việt (tùy chọn)")]
-    [SerializeField] private Font font;
+    [SerializeField] private Font font;                          // font truyền xuống cho tất cả các bảng popup
 
-    private ModeSelectPanel modePanel;
-    private LevelSelectPanel levelPanel;
-    private SettingsPanel settingsPanel;
-    private HistoryPanel historyPanel;
+    private ModeSelectPanel modePanel;                           // [Mediator] bảng chọn chế độ (Vô cực / Qua màn / Lịch sử)
+    private LevelSelectPanel levelPanel;                         // [Mediator] bảng chọn màn chơi (1..30)
+    private SettingsPanel settingsPanel;                         // [Mediator] bảng cài đặt âm lượng & nghiêng điện thoại
+    private HistoryPanel historyPanel;                           // [Mediator] bảng xem lịch sử các ván đã chơi
 
     // Cho biết có panel nào (chế độ, màn, cài đặt, lịch sử) đang mở không; true thì chặn bấm nút menu.
     private bool AnyPanelOpen =>
@@ -74,10 +74,10 @@ public class MainMenuController : MonoBehaviour
     // ====================== Xử lý nút ======================
     private void OnStartClicked()
     {
-        var sm = SaveManager.Instance;
+        var saveManager = SaveManager.Instance;
         // Nếu chế độ chơi gần nhất là Qua màn thì vào màn kế tiếp, ngược lại vào chế độ Vô cực.
-        if ((GameMode)sm.Data.lastMode == GameMode.Level)
-            GameSession.StartLevel(sm.NextLevel(), gameSceneName);
+        if ((GameMode)saveManager.Data.lastMode == GameMode.Level)
+            GameSession.StartLevel(saveManager.NextLevel(), gameSceneName);
         else
             GameSession.StartEndless(gameSceneName);
     }
@@ -109,19 +109,19 @@ public class MainMenuController : MonoBehaviour
     private T GetOrAdd<T>() where T : UIPanel
     {
         // Tìm component T trên object này; chưa có thì thêm mới.
-        var p = GetComponent<T>();
-        if (p == null) p = gameObject.AddComponent<T>();
+        var panel = GetComponent<T>();
+        if (panel == null) panel = gameObject.AddComponent<T>();
         // Truyền font hỗ trợ tiếng Việt cho panel.
-        p.SetFont(font);
-        return p;
+        panel.SetFont(font);
+        return panel;
     }
 
     // Đảm bảo camera chính có Physics2DRaycaster để bấm được vào sprite trong thế giới 2D.
     private static void EnsurePhysics2DRaycaster()
     {
-        var cam = Camera.main;
+        var mainCamera = Camera.main;
         // Nếu có camera chính mà chưa gắn Physics2DRaycaster thì thêm vào.
-        if (cam != null && cam.GetComponent<Physics2DRaycaster>() == null)
-            cam.gameObject.AddComponent<Physics2DRaycaster>();
+        if (mainCamera != null && mainCamera.GetComponent<Physics2DRaycaster>() == null)
+            mainCamera.gameObject.AddComponent<Physics2DRaycaster>();
     }
 }

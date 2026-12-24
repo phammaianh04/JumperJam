@@ -14,9 +14,9 @@ using UnityEngine.InputSystem;
 public class GameManager : MonoBehaviour
 {
     
-    public static GameManager Instance { get; private set; }
+    public static GameManager Instance { get; private set; }     // [Singleton] bản duy nhất điều phối toàn bộ ván chơi
 
-    public enum State { Playing, Paused, Ended }
+    public enum State { Playing, Paused, Ended }                 // [State] 3 trạng thái ván chơi: đang chơi / tạm dừng / kết thúc
 
     [Header("Cài đặt")]
     [Tooltip("Font hỗ trợ tiếng Việt (để trống = font mặc định)")]
@@ -29,27 +29,27 @@ public class GameManager : MonoBehaviour
     [SerializeField] private bool invertTilt = false;
     [SerializeField] private float tiltSensitivity = 2.5f;
 
-    public State CurrentState { get; private set; } = State.Playing;
-    public GameMode Mode { get; private set; }
-    public int Level { get; private set; }
-    public int Coins { get; private set; }
-    public int HeightM { get; private set; }
+    public State CurrentState { get; private set; } = State.Playing; // [State] trạng thái hiện tại của ván chơi
+    public GameMode Mode { get; private set; }                   // chế độ đang chơi (Vô cực / Qua màn)
+    public int Level { get; private set; }                       // số màn hiện tại (1..30 khi Qua màn)
+    public int Coins { get; private set; }                       // số xu đã nhặt trong ván này
+    public int HeightM { get; private set; }                     // độ cao lớn nhất đạt được (tính bằng mét)
     // Điểm hiện tại = độ cao (m) + điểm thưởng nhặt được.
-    public int Score { get { return HeightM + bonus; } }
-    public WorldGenerator World { get; private set; }
+    public int Score { get { return HeightM + bonusScore; } }
+    public WorldGenerator World { get; private set; }            // [Mediator] đối tượng sinh map, bục, quái và vật phẩm
 
-    private GameSprites sprites;
-    private PlayerController player;
-    private GameHUD hud;
-    private PausePanel pausePanel;
-    private ResultPanel resultPanel;
-    private HistoryPanel historyPanel;
-    private Camera cam;
+    private GameSprites sprites;                                 // kho chứa toàn bộ hình ảnh (sprite) dùng trong màn chơi
+    private PlayerController player;                             // [Mediator] nhân vật chú mèo
+    private GameHUD hud;                                         // [Mediator] thanh hiển thị điểm, tim, xu trên màn hình
+    private PausePanel pausePanel;                               // [Mediator] bảng tạm dừng
+    private ResultPanel resultPanel;                             // [Mediator] bảng kết quả thắng/thua
+    private HistoryPanel historyPanel;                           // [Mediator] bảng lịch sử chơi
+    private Camera mainCamera;                                   // camera chính theo dõi chú mèo đi lên
 
-    private int bonus, targetHeight, resumeFrame = -1;
-    private float playTime, halfW;
-    private bool ended;
-    private string gameSceneName;
+    private int bonusScore, targetHeight, resumeFrame = -1;      // điểm thưởng nhặt đồ/đạp quái, độ cao đích (m), frame vừa bấm tiếp tục
+    private float playTime, halfScreenWidth;                     // tổng thời gian đã chơi (giây) và nửa bề rộng màn hình
+    private bool ended;                                          // cờ đánh dấu ván đã kết thúc (tránh gọi Finish 2 lần)
+    private string gameSceneName;                                // tên scene gameplay hiện tại (dùng để chơi lại)
 
     // ====================== Khởi tạo ======================
     // Unity tự gọi 1 lần khi object được tạo: khởi tạo trạng thái game, camera, thế giới, người chơi và giao diện.
@@ -58,14 +58,14 @@ public class GameManager : MonoBehaviour
         // Bước 1: đặt singleton, đưa game về tốc độ bình thường rồi nạp dữ liệu lưu
         Instance = this;
         Time.timeScale = 1f;
-        var save = SaveManager.Instance;                   // đảm bảo dữ liệu đã nạp
+        var saveManager = SaveManager.Instance;                   // đảm bảo dữ liệu đã nạp
 
         // Bước 2: lấy GameSprites ở cùng object, không có thì tìm trong scene
         sprites = GetComponent<GameSprites>();
         if (sprites == null) sprites = FindFirstObjectByType<GameSprites>();
-        cam = Camera.main;
+        mainCamera = Camera.main;
         // Thiếu sprite hoặc camera: báo lỗi, tắt script (enabled = false) rồi thoát
-        if (sprites == null || sprites.idle == null || cam == null)
+        if (sprites == null || sprites.idle == null || mainCamera == null)
         {
             Debug.LogError("[GameManager] Thieu GameSprites (chua gan hinh) hoac Main Camera. Dung menu Jumper Jam > Game > Them GameController vao scene.");
             enabled = false;
@@ -80,23 +80,23 @@ public class GameManager : MonoBehaviour
         targetHeight = Mode == GameMode.Level ? GameConfig.TargetHeight(Level) : 0;
 
         // Bước 4: đưa camera về giữa màn hình
-        cam.transform.position = new Vector3(0f, 0f, cam.transform.position.z);
-        // halfW = nửa bề rộng màn hình = nửa chiều cao camera × tỉ lệ khung hình
-        halfW = cam.orthographicSize * cam.aspect;
+        mainCamera.transform.position = new Vector3(0f, 0f, mainCamera.transform.position.z);
+        // halfScreenWidth = nửa bề rộng màn hình = nửa chiều cao camera × tỉ lệ khung hình
+        halfScreenWidth = mainCamera.orthographicSize * mainCamera.aspect;
         // Mặt bục xuất phát nằm thấp hơn tâm màn hình (65% nửa chiều cao)
-        float startSurface = -cam.orthographicSize * 0.65f;
+        float startSurface = -mainCamera.orthographicSize * 0.65f;
 
         // Thế giới + nhân vật
         World = new GameObject("World").AddComponent<WorldGenerator>();
-        World.Init(sprites, Mode, Level, startSurface, halfW);
-        player = PlayerController.Create(sprites, 0f, World.OriginY, halfW);
+        World.Init(sprites, Mode, Level, startSurface, halfScreenWidth);
+        player = PlayerController.Create(sprites, 0f, World.OriginY, halfScreenWidth);
         // Truyền cấu hình điều khiển nghiêng điện thoại cho người chơi
         player.UseTilt = useTilt;
         player.InvertTilt = invertTilt;
         player.TiltSensitivity = tiltSensitivity;
 
         // HUD + các bảng
-        hud = GameHUD.Create(font, sprites, Mode, Level, targetHeight, save.Data.bestEndlessScore);
+        hud = GameHUD.Create(font, sprites, Mode, Level, targetHeight, saveManager.Data.bestEndlessScore);
         // Toán tử += đăng ký hàm xử lý sự kiện: khi bấm nút tạm dừng trên HUD thì gọi Pause
         hud.PauseClicked += Pause;
 
@@ -121,7 +121,7 @@ public class GameManager : MonoBehaviour
         historyPanel.SetFont(font);
 
         // Sinh trước các bục quanh camera để ván vừa bắt đầu đã có sẵn thế giới
-        World.Tick(cam.transform.position.y, cam.orthographicSize);
+        World.Tick(mainCamera.transform.position.y, mainCamera.orthographicSize);
         // Chạy coroutine phát nhạc nền
         StartCoroutine(StartMusic());
     }
@@ -133,9 +133,9 @@ public class GameManager : MonoBehaviour
         // Chưa có AudioManager thì kết thúc coroutine (yield break)
         if (AudioManager.Instance == null) yield break;
         // Lấy BackgroundManager để biết theme nền hiện tại
-        var bg = FindFirstObjectByType<BackgroundManager>();
+        var backgroundManager = FindFirstObjectByType<BackgroundManager>();
         // Nếu không có BackgroundManager thì dùng theme 0
-        int theme = bg != null ? bg.CurrentTheme : 0;
+        int theme = backgroundManager != null ? backgroundManager.CurrentTheme : 0;
         // Toán tử ?: lồng nhau: theme 2 = nhạc đêm, theme 3 = nhạc tuyết, còn lại = nhạc ngày
         string music = theme == 2 ? "bgm_gameplay_night" : theme == 3 ? "bgm_gameplay_snow" : "bgm_gameplay_day";
         // Phát nhạc nền, sau đó phát âm thanh bắt đầu
@@ -184,22 +184,22 @@ public class GameManager : MonoBehaviour
     private void LateUpdate()
     {
         // Chưa khởi tạo xong thì bỏ qua
-        if (cam == null || player == null) return;
+        if (mainCamera == null || player == null) return;
 
         // Người chơi còn sống thì camera mới đi theo
         if (!player.IsDead)
         {
-            // cy = độ cao hiện tại của camera
-            float cy = cam.transform.position.y;
-            // Độ cao mong muốn: bám theo người chơi nhưng dùng Max với cy nên camera chỉ đi lên, không tụt xuống
-            float desired = Mathf.Max(cy, player.transform.position.y - 0.2f);
+            // currentCameraY = độ cao hiện tại của camera
+            float currentCameraY = mainCamera.transform.position.y;
+            // Độ cao mong muốn: bám theo người chơi nhưng dùng Max với currentCameraY nên camera chỉ đi lên, không tụt xuống
+            float targetCameraY = Mathf.Max(currentCameraY, player.transform.position.y - 0.2f);
             // Lerp mượt với hệ số 1 - e^(-12·dt) để tốc độ bám không phụ thuộc FPS
-            float y = Mathf.Lerp(cy, desired, 1f - Mathf.Exp(-12f * Time.deltaTime));
+            float nextCameraY = Mathf.Lerp(currentCameraY, targetCameraY, 1f - Mathf.Exp(-12f * Time.deltaTime));
             // Đặt vị trí camera mới (x = 0, giữ nguyên z)
-            cam.transform.position = new Vector3(0f, y, cam.transform.position.z);
+            mainCamera.transform.position = new Vector3(0f, nextCameraY, mainCamera.transform.position.z);
         }
         // Luôn sinh thêm/dọn bục theo vùng camera đang nhìn thấy
-        World.Tick(cam.transform.position.y, cam.orthographicSize);
+        World.Tick(mainCamera.transform.position.y, mainCamera.orthographicSize);
     }
 
     // Trả về true nếu người chơi vừa bấm phím tạm dừng (hoặc nút Back trên điện thoại).
@@ -222,17 +222,17 @@ public class GameManager : MonoBehaviour
 
     // ====================== Điểm (PlayerController gọi) ======================
     // Cộng 1 xu và cộng điểm thưởng khi người chơi nhặt xu.
-    public void AddCoin() { Coins++; bonus += GameConfig.CoinScore; }
+    public void AddCoin() { Coins++; bonusScore += GameConfig.CoinScore; }
 
     // Cộng điểm thưởng và hiện thông báo ngắn (toast) trên màn hình.
     public void AddBonus(int points, string toast)
     {
-        bonus += points;
+        bonusScore += points;
         if (!string.IsNullOrEmpty(toast)) hud.Toast(toast);
     }
 
     // Hiện một dòng thông báo ngắn trên HUD.
-    public void Toast(string msg) { hud.Toast(msg); }
+    public void Toast(string message) { hud.Toast(message); }
 
     // ====================== Tạm dừng ======================
     // Tạm dừng game và hiện menu tạm dừng.
@@ -281,7 +281,7 @@ public class GameManager : MonoBehaviour
         // Trả tốc độ thời gian về bình thường
         Time.timeScale = 1f;
 
-        var sm = SaveManager.Instance;
+        var saveManager = SaveManager.Instance;
         bool levelMode = Mode == GameMode.Level;
 
         // Sao: 1 = qua màn; +1 nếu còn đủ tim; +1 nếu nhặt đủ tỉ lệ xu
@@ -296,12 +296,12 @@ public class GameManager : MonoBehaviour
         }
 
         // Tính trước khi ghi (AddRecord sẽ cập nhật kỷ lục / mở khóa)
-        bool newBest = !levelMode && Score > sm.Data.bestEndlessScore;
-        bool unlockedNext = win && levelMode && Level < GameSession.TotalLevels && !sm.IsLevelUnlocked(Level + 1);
+        bool newBest = !levelMode && Score > saveManager.Data.bestEndlessScore;
+        bool unlockedNext = win && levelMode && Level < GameSession.TotalLevels && !saveManager.IsLevelUnlocked(Level + 1);
 
         // Đóng gói kết quả ván chơi thành một bản ghi
-        var rec = GameRecord.Create(Mode, levelMode ? Level : 0, win && levelMode, Score, Coins, HeightM, stars, playTime);
-        sm.AddRecord(rec);                    // lưu kết quả + lịch sử + mở màn sau
+        var record = GameRecord.Create(Mode, levelMode ? Level : 0, win && levelMode, Score, Coins, HeightM, stars, playTime);
+        saveManager.AddRecord(record);                    // lưu kết quả + lịch sử + mở màn sau
 
         // Thắng: đóng băng nhân vật, phát nhạc và âm thanh chiến thắng
         if (win)
@@ -330,7 +330,7 @@ public class GameManager : MonoBehaviour
             stars = stars,
             duration = playTime,
             newBest = newBest,
-            bestScore = sm.Data.bestEndlessScore,
+            bestScore = saveManager.Data.bestEndlessScore,
             unlockedNext = unlockedNext,
             // hasNext: còn màn kế tiếp để chơi hay không
             hasNext = levelMode && Level < GameSession.TotalLevels
